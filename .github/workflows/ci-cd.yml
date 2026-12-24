@@ -1,10 +1,10 @@
 # ============================================================================
 # CI/CD Pipeline for FREDDY - Personal & Authentication Services Server
 # ============================================================================
-# Personal home server running photos, cloud storage, home automation
+# Personal home server running cloud storage, home automation
 # Repository: nuniesmith/freddy
 #
-# Services: immich, nextcloud, homeassistant, audiobookshelf, authentik, uptime-kuma
+# Services: nextcloud, homeassistant, audiobookshelf, authentik, uptime-kuma
 #
 # Features:
 #   - Deployment via Tailscale + SSH
@@ -272,9 +272,6 @@ jobs:
               elif [ -n "$3" ]; then echo "$3";
               else gen_pass; fi
             }
-            # Postgres takes this password only when its data folder is empty, so
-            # it is generated once and kept.
-            upsert_env IMMICH_DB_PASSWORD "$(get_or_gen IMMICH_DB_PASSWORD '' '')"
             upsert_env LIFEOS_IMAGE "${{ secrets.LIFEOS_IMAGE }}"
             upsert_env LIFEOS_ORIGIN "$(get_or_gen LIFEOS_ORIGIN '${{ secrets.LIFEOS_ORIGIN }}' 'https://lifeos.7gram.xyz')"
             upsert_env POSTGRES_DB "$(get_or_gen POSTGRES_DB '${{ secrets.POSTGRES_DB }}' 'lifeos')"
@@ -355,9 +352,6 @@ jobs:
             echo "📁 Ensuring volume mount directories exist..."
             docker run --rm -v /mnt/1tb:/mnt busybox sh -c "\
               mkdir -p \
-                /mnt/photos \
-                /mnt/immich/data \
-                /mnt/immich/postgres \
                 /mnt/nextcloud/html \
                 /mnt/nextcloud/config \
                 /mnt/nextcloud/data \
@@ -506,23 +500,14 @@ jobs:
           # true, blocked every deploy. managarr exists only while the
           # `discord` profile is active, which is exactly when the token is
           # set (see "discord profile" above), so it is gated on the same test.
-          containers: immich-server immich-machine-learning immich-postgres immich-redis nextcloud nextcloud-postgres homeassistant audiobookshelf uptime-kuma ${{ secrets.DISCORD_BOT_TOKEN != '' && 'managarr' || '' }}
+          containers: nextcloud nextcloud-postgres homeassistant audiobookshelf uptime-kuma ${{ secrets.DISCORD_BOT_TOKEN != '' && 'managarr' || '' }}
           ssh-host: ${{ secrets.FREDDY_TAILSCALE_IP }}
           ssh-port: ${{ secrets.SSH_PORT || '22' }}
           ssh-user: ${{ secrets.SSH_USER || 'actions' }}
           ssh-key: ${{ secrets.SSH_KEY }}
           initial-delay: 30
-          # Immich's first start sets up its database and loads its map data.
-          retry-count: 18
+          retry-count: 3
           retry-delay: 10
-          # Assert the positive capability, not just "a container exists".
-          # Immich must answer, and must see the existing photos: an empty mount
-          # would make it mark the whole library as deleted.
-          custom-command: |
-            set -e
-            docker exec immich-server curl -fsS --max-time 10 http://localhost:2283/api/server/ping | grep -q pong
-            docker exec immich-server sh -c 'test -n "$(ls /photos/originals)"'
-            echo "immich answers and sees the existing photos"
           # A deploy that leaves containers unhealthy must FAIL. Previously
           # this was false, so a run where all 7 containers failed their
           # health check still reported "success".

@@ -7,7 +7,6 @@ Freddy is a self-hosted personal server running on a lightweight home server, pr
 | Service | Domain | Description |
 |---------|--------|-------------|
 | **Nginx** | `7gram.xyz` | Reverse proxy with SSL termination |
-| **Immich** | `photo.7gram.xyz` | Photo library and phone backup |
 | **Nextcloud** | `nc.7gram.xyz` | Self-hosted cloud storage |
 | **Home Assistant** | `home.7gram.xyz` | Home automation platform |
 | **Audiobookshelf** | `abs.7gram.xyz` | Audiobook library management |
@@ -277,7 +276,6 @@ See [LICENSE](LICENSE) file for details.
 - **Let's Encrypt** - Free SSL certificates
 - **Cloudflare** - DNS and CDN services
 - **Tailscale** - Secure mesh VPN
-- **Immich** - Photo library and phone backup
 - **Nextcloud** - Self-hosted cloud platform
 - **Home Assistant** - Home automation platform
 
