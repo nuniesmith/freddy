@@ -31,15 +31,22 @@ volumes:
             type: none
             o: bind
             device: /mnt/1tb/photos
-    photoprism_storage:
+    # Immich's own files: phone uploads, thumbnails, converted videos.
+    immich_data:
         driver: local
         driver_opts:
             type: none
             o: bind
-            device: /mnt/1tb/photoprism/storage
-    # photoprism_postgres_data intentionally removed: PhotoPrism has no
-    # PostgreSQL driver, so nothing can ever populate it. The directory
-    # /mnt/1tb/photoprism/postgres is left in place on disk.
+            device: /mnt/1tb/immich/data
+    immich_postgres_data:
+        driver: local
+        driver_opts:
+            type: none
+            o: bind
+            device: /mnt/1tb/immich/postgres
+    immich_models:
+    # PhotoPrism was replaced by Immich in December 2026. Its index stays in
+    # /mnt/1tb/photoprism and the docker volume freddy_photoprism_storage.
     # Cloud Storage volumes
     nextcloud_html:
         driver: local
@@ -194,57 +201,95 @@ services:
     # PHOTO MANAGEMENT
     # =============================================================================
 
-    # photoprism - dedicated photo management app
-    photoprism:
-        image: photoprism/photoprism:latest
-        container_name: photoprism
+    # immich - photo library and phone backup
+    # All four images move together: server and machine-learning must run the
+    # same version, and each release names the Postgres and Valkey it expects
+    # (docker-compose.yml on Immich's release page).
+    immich-server:
+        image: ghcr.io/immich-app/immich-server:v4
+        container_name: immich-server
         environment:
-            PHOTOPRISM_ADMIN_PASSWORD: ${PHOTOPRISM_ADMIN_PASSWORD:-pleasechange}
-            PHOTOPRISM_SITE_URL: http://localhost:2342/
-            # PhotoPrism supports SQLite and MariaDB/MySQL ONLY. It has no
-            # PostgreSQL driver: with DRIVER=postgres it logs
-            #   "config: support for PostgreSQL is not yet available in this version"
-            # and then loops forever on "waiting for the database to become
-            # available". It never starts its web server. See PR for details.
-            # SQLite keeps the existing /photoprism/storage/index.db index.
-            PHOTOPRISM_DATABASE_DRIVER: sqlite
-            PHOTOPRISM_UID: ${PUID:-1001}
-            PHOTOPRISM_GID: ${PGID:-1001}
+            TZ: ${TZ:-America/Toronto}
+            DB_HOSTNAME: immich-postgres
+            DB_USERNAME: immich
+            DB_PASSWORD: ${IMMICH_DB_PASSWORD:?}
+            DB_DATABASE_NAME: immich
+            REDIS_HOSTNAME: immich-redis
+        volumes:
+            - immich_data:/data
+            # The library PhotoPrism used. Read-only: Immich shows it as an
+            # external library and can never change or delete these files. The
+            # library's folder is /photos/originals, not /photos, which also
+            # holds PhotoPrism's thumbnails.
+            - photos_originals:/photos:ro
+        ports:
+            - "2283:2283"
+        restart: unless-stopped
+        logging: *default-logging
+        depends_on:
+            immich-postgres:
+                condition: service_healthy
+            immich-redis:
+                condition: service_healthy
+        networks:
+            - freddy
+        deploy:
+            resources:
+                limits:
+                    memory: 3G
+
+    # Faces and search. Immich works without it, minus those two.
+    immich-machine-learning:
+        image: ghcr.io/immich-app/immich-machine-learning:v4
+        container_name: immich-machine-learning
+        environment:
             TZ: ${TZ:-America/Toronto}
         volumes:
-            - photos_originals:/photoprism/originals
-            - photoprism_storage:/photoprism/storage
-        ports:
-            - "2342:2342"
+            - immich_models:/cache
+        restart: unless-stopped
+        logging: *default-logging
+        networks:
+            - freddy
+        deploy:
+            resources:
+                limits:
+                    memory: 3G
+
+    immich-redis:
+        image: docker.io/valkey/valkey:9
+        container_name: immich-redis
         restart: unless-stopped
         logging: *default-logging
         networks:
             - freddy
         healthcheck:
-            # Do NOT use `photoprism status`: it prints "cannot connect to
-            # 0.0.0.0:2342" and still exits 0, so Docker reported this
-            # container "healthy" for ~4 weeks while it served nothing.
-            # Assert the positive capability instead -- the API only answers
-            # once the database is open and the web server is actually up.
-            test:
-                [
-                    "CMD-SHELL",
-                    "curl -fsS --max-time 5 http://localhost:2342/api/v1/status | grep -q operational",
-                ]
+            test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
             <<: *healthcheck-defaults
-            start_period: 60s
+        deploy:
+            resources:
+                limits:
+                    memory: 256M
+
+    # Immich's own Postgres build, with the vector extensions it searches by.
+    immich-postgres:
+        image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
+        container_name: immich-postgres
+        environment:
+            POSTGRES_DB: immich
+            POSTGRES_USER: immich
+            POSTGRES_PASSWORD: ${IMMICH_DB_PASSWORD:?}
+            POSTGRES_INITDB_ARGS: --data-checksums
+        volumes:
+            - immich_postgres_data:/var/lib/postgresql/data
+        shm_size: 128mb
+        restart: unless-stopped
+        logging: *default-logging
+        networks:
+            - freddy
         deploy:
             resources:
                 limits:
                     memory: 2G
-
-    # NOTE: there is deliberately no `photoprism-postgres` service here.
-    # PhotoPrism cannot talk to PostgreSQL (see the comment on the photoprism
-    # service above), so a Postgres sidecar for it can only ever sit empty and
-    # mislead. If PhotoPrism ever ships a real PostgreSQL driver, add it back
-    # then. Its old data directory (/mnt/1tb/photoprism/postgres) and the
-    # docker volume freddy_photoprism_postgres_data are left on disk
-    # untouched; they contain no tables.
 
     # =============================================================================
     # CLOUD STORAGE
