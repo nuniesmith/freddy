@@ -1,5 +1,5 @@
 # Docker Compose for FREDDY - Personal & Authentication Services
-# Lightweight server handling photos, cloud storage, home automation, and more.
+# Lightweight server handling cloud storage, home automation, and more.
 #
 # SIMPLIFIED NETWORKING: All services on a single network for easy DNS resolution.
 # Nginx can resolve all container names without complex network isolation.
@@ -24,29 +24,6 @@ x-healthcheck-defaults: &healthcheck-defaults
 
 # Named volumes for data/cache/databases only
 volumes:
-    # Photo Management volumes
-    photos_originals:
-        driver: local
-        driver_opts:
-            type: none
-            o: bind
-            device: /mnt/1tb/photos
-    # Immich's own files: phone uploads, thumbnails, converted videos.
-    immich_data:
-        driver: local
-        driver_opts:
-            type: none
-            o: bind
-            device: /mnt/1tb/immich/data
-    immich_postgres_data:
-        driver: local
-        driver_opts:
-            type: none
-            o: bind
-            device: /mnt/1tb/immich/postgres
-    immich_models:
-    # PhotoPrism was replaced by Immich in December 2026. Its index stays in
-    # /mnt/1tb/photoprism and the docker volume freddy_photoprism_storage.
     # Cloud Storage volumes
     nextcloud_html:
         driver: local
@@ -196,100 +173,6 @@ services:
             resources:
                 limits:
                     memory: 256M
-
-    # =============================================================================
-    # PHOTO MANAGEMENT
-    # =============================================================================
-
-    # immich - photo library and phone backup
-    # All four images move together: server and machine-learning must run the
-    # same version, and each release names the Postgres and Valkey it expects
-    # (docker-compose.yml on Immich's release page).
-    immich-server:
-        image: ghcr.io/immich-app/immich-server:v4
-        container_name: immich-server
-        environment:
-            TZ: ${TZ:-America/Toronto}
-            DB_HOSTNAME: immich-postgres
-            DB_USERNAME: immich
-            DB_PASSWORD: ${IMMICH_DB_PASSWORD:?}
-            DB_DATABASE_NAME: immich
-            REDIS_HOSTNAME: immich-redis
-        volumes:
-            - immich_data:/data
-            # The library PhotoPrism used. Read-only: Immich shows it as an
-            # external library and can never change or delete these files. The
-            # library's folder is /photos/originals, not /photos, which also
-            # holds PhotoPrism's thumbnails.
-            - photos_originals:/photos:ro
-        ports:
-            - "2283:2283"
-        restart: unless-stopped
-        logging: *default-logging
-        depends_on:
-            immich-postgres:
-                condition: service_healthy
-            immich-redis:
-                condition: service_healthy
-        networks:
-            - freddy
-        deploy:
-            resources:
-                limits:
-                    memory: 3G
-
-    # Faces and search. Immich works without it, minus those two.
-    immich-machine-learning:
-        image: ghcr.io/immich-app/immich-machine-learning:v4
-        container_name: immich-machine-learning
-        environment:
-            TZ: ${TZ:-America/Toronto}
-        volumes:
-            - immich_models:/cache
-        restart: unless-stopped
-        logging: *default-logging
-        networks:
-            - freddy
-        deploy:
-            resources:
-                limits:
-                    memory: 3G
-
-    immich-redis:
-        image: docker.io/valkey/valkey:9
-        container_name: immich-redis
-        restart: unless-stopped
-        logging: *default-logging
-        networks:
-            - freddy
-        healthcheck:
-            test: ["CMD-SHELL", "valkey-cli ping | grep -q PONG"]
-            <<: *healthcheck-defaults
-        deploy:
-            resources:
-                limits:
-                    memory: 256M
-
-    # Immich's own Postgres build, with the vector extensions it searches by.
-    immich-postgres:
-        image: ghcr.io/immich-app/postgres:19-vectorchord1.5.0
-        container_name: immich-postgres
-        environment:
-            POSTGRES_DB: immich
-            POSTGRES_USER: immich
-            POSTGRES_PASSWORD: ${IMMICH_DB_PASSWORD:?}
-            POSTGRES_INITDB_ARGS: --data-checksums
-        volumes:
-            - immich_postgres_data:/var/lib/postgresql/data
-        shm_size: 128mb
-        restart: unless-stopped
-        logging: *default-logging
-        networks:
-            - freddy
-        deploy:
-            resources:
-                limits:
-                    memory: 2G
 
     # =============================================================================
     # CLOUD STORAGE

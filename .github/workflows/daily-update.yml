@@ -85,10 +85,7 @@ jobs:
           # then refuses to run, so rolling back would turn a broken Nextcloud
           # into a dead one: a failure is reported, not reverted.
           rebuild-services: nextcloud nextcloud-cron
-          # Immich migrates its database on start too. Its Postgres and Valkey
-          # change only by hand, together with Immich's release notes.
-          no-rollback-services: nextcloud nextcloud-cron immich-server immich-machine-learning
-          skip-services: immich-postgres immich-redis
+          no-rollback-services: nextcloud nextcloud-cron
           # Those only take same-major updates on their own. To go 32 -> 33: bump
           # the FROM line, merge, then run this by hand with
           # allow_major: "nextcloud nextcloud-cron" and watch it.

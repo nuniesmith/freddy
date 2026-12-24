@@ -4,7 +4,7 @@
 # FREDDY - Personal & Authentication Services Management Script
 # ============================================================================
 # Simple wrapper for managing Freddy's Docker services
-# Services: nginx, immich, nextcloud, homeassistant, audiobookshelf
+# Services: nginx, nextcloud, homeassistant, audiobookshelf
 #
 # Usage:
 #   ./run.sh start [prod]    # Start all services (pull images first in prod)
@@ -137,7 +137,6 @@ cmd_start() {
     echo ""
     print_info "Access points (Freddy services):"
     echo "  Dashboard:      https://7gram.xyz (or https://freddy.7gram.xyz)"
-    echo "  Immich:         https://photo.7gram.xyz"
     echo "  Nextcloud:      https://nc.7gram.xyz"
     echo "  Home Assistant: https://home.7gram.xyz"
     echo "  Audiobookshelf: https://abs.7gram.xyz"
@@ -195,7 +194,7 @@ cmd_pull() {
 cmd_health() {
     print_header "🏥 Freddy Health Check"
 
-    local services=("nginx" "immich-server" "nextcloud" "nextcloud-cron" "homeassistant" "audiobookshelf" "immich-postgres" "nextcloud-postgres")
+    local services=("nginx" "nextcloud" "nextcloud-cron" "homeassistant" "audiobookshelf" "nextcloud-postgres")
 
     for service in "${services[@]}"; do
         local status=$(docker inspect --format='{{.State.Health.Status}}' "$service" 2>/dev/null || echo "no-healthcheck")
@@ -266,7 +265,7 @@ cmd_shell() {
     if [ -z "$service" ]; then
         print_error "Service name required"
         print_info "Usage: ./run.sh shell <service>"
-        print_info "Example: ./run.sh shell immich-server"
+        print_info "Example: ./run.sh shell nextcloud"
         exit 1
     fi
 
@@ -582,9 +581,6 @@ HEADER
     ensure_key "PUID"                      "${PUID:-1001}"
     ensure_key "PGID"                      "${PGID:-1001}"
 
-    # --- Immich ---
-    ensure_key "IMMICH_DB_PASSWORD"        "$(gen_pass)"
-
     # --- Nextcloud ---
     ensure_key "NEXTCLOUD_DB_NAME"         "nextcloud"
     ensure_key "NEXTCLOUD_DB_USER"         "nextcloud"
@@ -704,7 +700,7 @@ Examples:
   ./run.sh start              # Start services (dev mode)
   ./run.sh start prod         # Pull images and start services
   ./run.sh prod start         # Same as above (alternative syntax)
-  ./run.sh logs immich-server # View Immich logs
+  ./run.sh logs nextcloud    # View Nextcloud logs
   ./run.sh restart nginx      # Restart only nginx
   ./run.sh shell nextcloud    # Open shell in Nextcloud container
   ./run.sh update             # Update all services to latest
@@ -716,8 +712,6 @@ Examples:
 
 Services:
   nginx             - Reverse proxy (ports 80, 443)
-  immich-server     - Photo library (port 2283)
-  immich-postgres   - Immich database
   nextcloud         - Cloud storage (port 8080)
   nextcloud-cron    - Nextcloud background jobs
   nextcloud-postgres - Nextcloud database
@@ -726,7 +720,6 @@ Services:
 
 Access URLs:
   Dashboard:        https://freddy.7gram.xyz
-  Immich:           https://photo.7gram.xyz
   Nextcloud:        https://freddy.7gram.xyz/nextcloud
   Home Assistant:   https://freddy.7gram.xyz/homeassistant
   Audiobookshelf:   https://freddy.7gram.xyz/audiobookshelf

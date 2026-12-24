@@ -1,6 +1,6 @@
 # AGENTS.md — freddy
 
-Deployment repo for **freddy**, the household app server (Tailscale 100.106.65.55): Nextcloud, LifeOS, Uptime Kuma, managarr, Audiobookshelf, Home Assistant, Immich and more, all in one `docker-compose.yml`. Application code lives in each app's own repo; this repo describes how everything runs on the box.
+Deployment repo for **freddy**, the household app server (Tailscale 100.106.65.55): Nextcloud, LifeOS, Uptime Kuma, managarr, Audiobookshelf, Home Assistant and more, all in one `docker-compose.yml`. Application code lives in each app's own repo; this repo describes how everything runs on the box.
 
 ## Shared context
 
