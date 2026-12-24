@@ -4,7 +4,7 @@
 # Personal home server running photos, cloud storage, home automation
 # Repository: nuniesmith/freddy
 #
-# Services: nginx, photoprism, nextcloud, homeassistant, audiobookshelf, authentik, uptime-kuma
+# Services: immich, nextcloud, homeassistant, audiobookshelf, authentik, uptime-kuma
 #
 # Features:
 #   - Deployment via Tailscale + SSH
@@ -172,10 +172,6 @@ jobs:
             TZ=${{ secrets.TZ || 'America/Toronto' }}
             PUID=${{ secrets.PUID || '1000' }}
             PGID=${{ secrets.PGID || '1000' }}
-            PHOTOPRISM_ADMIN_PASSWORD=$(GEN_PASS)
-            PHOTOPRISM_DB_NAME=photoprism
-            PHOTOPRISM_DB_USER=photoprism
-            PHOTOPRISM_DB_PASSWORD=$(GEN_PASS)
             NEXTCLOUD_DB_NAME=nextcloud
             NEXTCLOUD_DB_USER=nextcloud
             NEXTCLOUD_DB_PASSWORD=$(GEN_PASS)
@@ -208,7 +204,7 @@ jobs:
             # Verify critical keys
             MISSING_KEYS=0
             MISSING_NAMES=""
-            for key in TZ PHOTOPRISM_ADMIN_PASSWORD NEXTCLOUD_ADMIN_PASSWORD AUTHENTIK_SECRET_KEY AUTHENTIK_POSTGRES_PASSWORD; do
+            for key in TZ NEXTCLOUD_ADMIN_PASSWORD AUTHENTIK_SECRET_KEY AUTHENTIK_POSTGRES_PASSWORD; do
               if ! grep -q "^${key}=" .env 2>/dev/null; then
                 MISSING_KEYS=$((MISSING_KEYS + 1))
                 MISSING_NAMES="$MISSING_NAMES $key"
@@ -222,12 +218,6 @@ jobs:
 
             # Inject secrets from GitHub Actions (if provided)
             echo "🔐 Injecting secrets from GitHub Actions..."
-            if [ -n "${{ secrets.PHOTOPRISM_ADMIN_PASSWORD }}" ]; then
-              sed -i "s/^PHOTOPRISM_ADMIN_PASSWORD=.*/PHOTOPRISM_ADMIN_PASSWORD=${{ secrets.PHOTOPRISM_ADMIN_PASSWORD }}/" .env
-            fi
-            if [ -n "${{ secrets.PHOTOPRISM_DB_PASSWORD }}" ]; then
-              sed -i "s/^PHOTOPRISM_DB_PASSWORD=.*/PHOTOPRISM_DB_PASSWORD=${{ secrets.PHOTOPRISM_DB_PASSWORD }}/" .env
-            fi
             if [ -n "${{ secrets.NEXTCLOUD_DB_PASSWORD }}" ]; then
               sed -i "s/^NEXTCLOUD_DB_PASSWORD=.*/NEXTCLOUD_DB_PASSWORD=${{ secrets.NEXTCLOUD_DB_PASSWORD }}/" .env
             fi
@@ -282,6 +272,9 @@ jobs:
               elif [ -n "$3" ]; then echo "$3";
               else gen_pass; fi
             }
+            # Postgres takes this password only when its data folder is empty, so
+            # it is generated once and kept.
+            upsert_env IMMICH_DB_PASSWORD "$(get_or_gen IMMICH_DB_PASSWORD '' '')"
             upsert_env LIFEOS_IMAGE "${{ secrets.LIFEOS_IMAGE }}"
             upsert_env LIFEOS_ORIGIN "$(get_or_gen LIFEOS_ORIGIN '${{ secrets.LIFEOS_ORIGIN }}' 'https://lifeos.7gram.xyz')"
             upsert_env POSTGRES_DB "$(get_or_gen POSTGRES_DB '${{ secrets.POSTGRES_DB }}' 'lifeos')"
@@ -363,8 +356,8 @@ jobs:
             docker run --rm -v /mnt/1tb:/mnt busybox sh -c "\
               mkdir -p \
                 /mnt/photos \
-                /mnt/photoprism/storage \
-                /mnt/photoprism/postgres \
+                /mnt/immich/data \
+                /mnt/immich/postgres \
                 /mnt/nextcloud/html \
                 /mnt/nextcloud/config \
                 /mnt/nextcloud/data \
@@ -513,26 +506,23 @@ jobs:
           # true, blocked every deploy. managarr exists only while the
           # `discord` profile is active, which is exactly when the token is
           # set (see "discord profile" above), so it is gated on the same test.
-          containers: photoprism nextcloud nextcloud-postgres homeassistant audiobookshelf uptime-kuma ${{ secrets.DISCORD_BOT_TOKEN != '' && 'managarr' || '' }}
+          containers: immich-server immich-machine-learning immich-postgres immich-redis nextcloud nextcloud-postgres homeassistant audiobookshelf uptime-kuma ${{ secrets.DISCORD_BOT_TOKEN != '' && 'managarr' || '' }}
           ssh-host: ${{ secrets.FREDDY_TAILSCALE_IP }}
           ssh-port: ${{ secrets.SSH_PORT || '22' }}
           ssh-user: ${{ secrets.SSH_USER || 'actions' }}
           ssh-key: ${{ secrets.SSH_KEY }}
           initial-delay: 30
-          retry-count: 3
+          # Immich's first start sets up its database and loads its map data.
+          retry-count: 18
           retry-delay: 10
           # Assert the positive capability, not just "a container exists".
-          # PhotoPrism must serve an operational API AND report a non-empty
-          # library -- the exact thing that was silently false for ~4 weeks.
+          # Immich must answer, and must see the existing photos: an empty mount
+          # would make it mark the whole library as deleted.
           custom-command: |
             set -e
-            status=$(docker exec photoprism curl -fsS --max-time 10 http://localhost:2342/api/v1/status)
-            echo "photoprism /api/v1/status -> $status"
-            echo "$status" | grep -q operational
-            photos=$(docker exec photoprism sqlite3 /photoprism/storage/index.db \
-              "select count(*) from photos where deleted_at is null;")
-            echo "photoprism library photo count -> $photos"
-            [ "$photos" -gt 0 ]
+            docker exec immich-server curl -fsS --max-time 10 http://localhost:2283/api/server/ping | grep -q pong
+            docker exec immich-server sh -c 'test -n "$(ls /photos/originals)"'
+            echo "immich answers and sees the existing photos"
           # A deploy that leaves containers unhealthy must FAIL. Previously
           # this was false, so a run where all 7 containers failed their
           # health check still reported "success".
