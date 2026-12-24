@@ -56,13 +56,15 @@ volumes:
             type: none
             o: bind
             device: /mnt/1tb/homeassistant
-    # Audiobookshelf
+    # Audiobookshelf. The books are on sullivan, mounted here over Samba
+    # (nuniesmith/scripts, src/smb). While the share is missing, Docker refuses
+    # to start the containers that use it, so they never see an empty library.
     audiobookshelf_data:
         driver: local
         driver_opts:
             type: none
             o: bind
-            device: /mnt/1tb/audiobooks
+            device: /mnt/sullivan/media/books/audiobooks
     audiobookshelf_config:
         driver: local
         driver_opts:
@@ -85,14 +87,14 @@ volumes:
             device: /mnt/1tb/uptime-kuma
     # Shelfmark - audiobook/ebook organiser and request service
     # audiobookshelf_data is reused rather than re-bound: both services must see
-    # the same /mnt/1tb/audiobooks tree, and two bind volumes to one path would
+    # the same audiobooks tree, and two bind volumes to one path would
     # be two names for the same thing waiting to drift.
     shelfmark_ebooks:
         driver: local
         driver_opts:
             type: none
             o: bind
-            device: /mnt/1tb/ebooks
+            device: /mnt/sullivan/media/ebooks
     shelfmark_data:
         driver: local
         driver_opts:

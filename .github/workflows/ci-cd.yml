@@ -348,6 +348,16 @@ jobs:
 
             echo ""
 
+            # The books are on sullivan's share. Check it before anything stops:
+            # without it Audiobookshelf and managarr can't start. Listing a
+            # folder is what makes systemd mount the share.
+            for d in books/audiobooks ebooks; do
+              [ -n "$(ls "/mnt/sullivan/media/$d" 2>/dev/null)" ] \
+                || { echo "❌ /mnt/sullivan/media/$d is missing or empty: is sullivan's share mounted?"; exit 1; }
+            done
+            findmnt -t cifs /mnt/sullivan/media >/dev/null \
+              || { echo "❌ /mnt/sullivan/media is a local folder, not sullivan's share"; exit 1; }
+
             # Ensure all bind-mount directories for Docker volumes exist
             echo "📁 Ensuring volume mount directories exist..."
             docker run --rm -v /mnt/1tb:/mnt busybox sh -c "\
@@ -459,11 +469,11 @@ jobs:
             echo "🐳 Stopping existing services..."
             docker compose down --remove-orphans 2>/dev/null || true
 
-            # Remove stale audiobookshelf volumes (created with bad paths before fix).
-            # These are bind-backed (/mnt/1tb/...): removing the definition leaves
-            # the library, config and metadata on disk, and `up` recreates it.
-            echo "🧹 Removing stale audiobookshelf volumes (if any)..."
-            docker volume rm freddy_audiobookshelf_data freddy_audiobookshelf_config freddy_audiobookshelf_metadata 2>/dev/null || true
+            # Remove the audiobook and ebook volumes. Compose keeps an existing
+            # volume's old path without saying so. These are bind-backed: removing
+            # the definition leaves the files on disk, and `up` recreates it.
+            echo "🧹 Removing audiobook and ebook volume definitions (if any)..."
+            docker volume rm freddy_audiobookshelf_data freddy_audiobookshelf_config freddy_audiobookshelf_metadata freddy_shelfmark_ebooks 2>/dev/null || true
 
             # No nginx build: freddy runs no nginx (princess is the only proxy),
             # so `docker compose build nginx` failed on every deploy -- silently,
